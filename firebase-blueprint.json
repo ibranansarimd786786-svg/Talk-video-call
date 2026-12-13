@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user profile with mobile number, caller coin wallet, host creator profile, earnings wallet, and KYC status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "mobileNumber": { "type": "string", "description": "10-digit registered mobile number." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "coinBalance": { "type": "integer", "description": "Caller coin balance (starts at 0)." },
+        "registeredComplete": { "type": "boolean", "description": "Whether mobile registration is complete." },
+        "hostAccountActive": { "type": "boolean", "description": "Whether user has activated their Host/Creator account." },
+        "hostOnline": { "type": "boolean", "description": "Host online/offline availability for receiving calls." },
+        "hostCity": { "type": "string", "description": "Host city." },
+        "hostLanguages": { "type": "string", "description": "Spoken languages." },
+        "hostBio": { "type": "string", "description": "Host bio." },
+        "hostVideoRate": { "type": "integer", "description": "Coins earned per minute for incoming video calls." },
+        "hostAudioRate": { "type": "integer", "description": "Coins earned per minute for incoming audio calls." },
+        "hostPhotoPath": { "type": "string", "description": "App-private path to host profile photo." },
+        "earnedCoins": { "type": "integer", "description": "Withdrawable earned coins balance." },
+        "totalEarnedCoins": { "type": "integer", "description": "Lifetime coins earned from calls." },
+        "totalCallsReceived": { "type": "integer", "description": "Lifetime incoming calls answered." },
+        "kycStatus": { "type": "string", "enum": ["NOT_SUBMITTED", "PENDING", "VERIFIED"], "description": "KYC verification state." },
+        "kycFullName": { "type": "string", "description": "Legal name on KYC ID." },
+        "kycPanNumber": { "type": "string", "description": "PAN identifier." },
+        "kycAadhaarLast4": { "type": "string", "description": "Last 4 digits of Aadhaar." },
+        "kycUpiId": { "type": "string", "description": "Default UPI ID for payout." },
+        "kycDocPath": { "type": "string", "description": "App-private path to uploaded KYC ID photo." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId",
+        "mobileNumber",
+        "displayName",
+        "coinBalance",
+        "registeredComplete",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "Immutable call history entry recording duration, direction, coins spent, and coins earned.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "profileId": { "type": "string" },
+        "profileName": { "type": "string" },
+        "callType": { "type": "string", "enum": ["VIDEO", "AUDIO"] },
+        "status": { "type": "string", "enum": ["COMPLETED", "MISSED", "ENDED_LOW_BALANCE"] },
+        "direction": { "type": "string", "enum": ["OUTGOING", "INCOMING"] },
+        "durationSeconds": { "type": "integer" },
+        "coinsSpent": { "type": "integer" },
+        "coinsEarned": { "type": "integer" },
+        "ratePerMinute": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "profileId",
+        "profileName",
+        "callType",
+        "status",
+        "durationSeconds",
+        "coinsSpent",
+        "ratePerMinute",
+        "createdAt"
+      ]
+    },
+    "CoinTransaction": {
+      "title": "CoinTransaction",
+      "description": "Append-only ledger of coin recharges, call spends, call earnings, and withdrawals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "packTitle": { "type": "string" },
+        "amountInr": { "type": "integer" },
+        "coinsDelta": { "type": "integer" },
+        "txType": { "type": "string", "enum": ["RECHARGE", "CALL_SPEND", "CALL_EARN", "WITHDRAWAL"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "packTitle",
+        "amountInr",
+        "coinsDelta",
+        "txType",
+        "createdAt"
+      ]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Immutable payout withdrawal request from creator earned coins wallet.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coinsWithdrawn": { "type": "integer" },
+        "amountInr": { "type": "integer" },
+        "upiId": { "type": "string" },
+        "accountHolderName": { "type": "string" },
+        "status": { "type": "string", "enum": ["PROCESSING", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "coinsWithdrawn",
+        "amountInr",
+        "upiId",
+        "accountHolderName",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User account document storing caller coins, host profile, earnings wallet, and KYC info."
+    },
+    "/users/{userId}/call_history/{callId}": {
+      "schema": { "$ref": "#/entities/CallRecord" },
+      "description": "Per-user outgoing and incoming call history records."
+    },
+    "/users/{userId}/coin_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/CoinTransaction" },
+      "description": "Per-user coin recharge, spend, earning, and withdrawal ledger."
+    },
+    "/users/{userId}/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Per-user payout withdrawal requests."
+    }
+  }
+}

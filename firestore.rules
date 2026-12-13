@@ -1,0 +1,187 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.mobileNumber is string && data.mobileNumber.matches('^[0-9]{10}$') &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+             data.coinBalance is int && data.coinBalance >= 0 && data.coinBalance <= 1000000 &&
+             data.registeredComplete is bool &&
+             (!('hostAccountActive' in data) || data.hostAccountActive is bool) &&
+             (!('hostOnline' in data) || data.hostOnline is bool) &&
+             (!('hostCity' in data) || (data.hostCity is string && data.hostCity.size() <= 40)) &&
+             (!('hostLanguages' in data) || (data.hostLanguages is string && data.hostLanguages.size() <= 60)) &&
+             (!('hostBio' in data) || (data.hostBio is string && data.hostBio.size() <= 240)) &&
+             (!('hostVideoRate' in data) || (data.hostVideoRate is int && data.hostVideoRate >= 10 && data.hostVideoRate <= 500)) &&
+             (!('hostAudioRate' in data) || (data.hostAudioRate is int && data.hostAudioRate >= 10 && data.hostAudioRate <= 500)) &&
+             (!('hostPhotoPath' in data) || (data.hostPhotoPath is string && data.hostPhotoPath.size() <= 300)) &&
+             (!('earnedCoins' in data) || (data.earnedCoins is int && data.earnedCoins >= 0 && data.earnedCoins <= 10000000)) &&
+             (!('totalEarnedCoins' in data) || (data.totalEarnedCoins is int && data.totalEarnedCoins >= 0 && data.totalEarnedCoins <= 10000000)) &&
+             (!('totalCallsReceived' in data) || (data.totalCallsReceived is int && data.totalCallsReceived >= 0 && data.totalCallsReceived <= 1000000)) &&
+             (!('kycStatus' in data) || data.kycStatus in ['NOT_SUBMITTED', 'PENDING', 'VERIFIED']) &&
+             (!('kycFullName' in data) || (data.kycFullName is string && data.kycFullName.size() <= 60)) &&
+             (!('kycPanNumber' in data) || (data.kycPanNumber is string && data.kycPanNumber.size() <= 16)) &&
+             (!('kycAadhaarLast4' in data) || (data.kycAadhaarLast4 is string && data.kycAadhaarLast4.size() <= 4)) &&
+             (!('kycUpiId' in data) || (data.kycUpiId is string && data.kycUpiId.size() <= 80)) &&
+             (!('kycDocPath' in data) || (data.kycDocPath is string && data.kycDocPath.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCallRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.profileId is string && data.profileId.size() >= 1 && data.profileId.size() <= 64 &&
+             data.profileName is string && data.profileName.size() >= 1 && data.profileName.size() <= 40 &&
+             data.callType in ['VIDEO', 'AUDIO'] &&
+             data.status in ['COMPLETED', 'MISSED', 'ENDED_LOW_BALANCE'] &&
+             (!('direction' in data) || data.direction in ['OUTGOING', 'INCOMING']) &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.coinsSpent is int && data.coinsSpent >= 0 && data.coinsSpent <= 100000 &&
+             (!('coinsEarned' in data) || (data.coinsEarned is int && data.coinsEarned >= 0 && data.coinsEarned <= 100000)) &&
+             data.ratePerMinute is int && data.ratePerMinute >= 1 && data.ratePerMinute <= 5000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCoinTransaction(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.packTitle is string && data.packTitle.size() >= 2 && data.packTitle.size() <= 60 &&
+             data.amountInr is int && data.amountInr >= 0 && data.amountInr <= 1000000 &&
+             data.coinsDelta is int && data.coinsDelta >= -500000 && data.coinsDelta <= 100000 &&
+             data.txType in ['RECHARGE', 'CALL_SPEND', 'CALL_EARN', 'WITHDRAWAL'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidWithdrawal(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.coinsWithdrawn is int && data.coinsWithdrawn >= 100 && data.coinsWithdrawn <= 500000 &&
+             data.amountInr is int && data.amountInr >= 80 && data.amountInr <= 500000 &&
+             data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 80 &&
+             data.accountHolderName is string && data.accountHolderName.size() >= 2 && data.accountHolderName.size() <= 60 &&
+             data.status in ['PROCESSING', 'COMPLETED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().coinBalance == 0 &&
+                       (!('earnedCoins' in incoming()) || incoming().earnedCoins == 0) &&
+                       incoming().keys().hasAll(['userId', 'mobileNumber', 'displayName', 'coinBalance', 'registeredComplete', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'mobileNumber', 'displayName', 'coinBalance', 'registeredComplete', 'createdAt', 'updatedAt']) &&
+                       isValidUserAccount(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Update mobile number or display name
+                         incoming().diff(existing()).affectedKeys().hasOnly(['mobileNumber', 'displayName', 'registeredComplete', 'updatedAt']) ||
+                         // Action 2: Caller coin recharge or call deduction
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'updatedAt']) &&
+                           (incoming().coinBalance - existing().coinBalance) <= 10000
+                         ) ||
+                         // Action 3: Host creator account setup, photo, and online/offline toggle
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'hostAccountActive', 'hostOnline', 'hostCity', 'hostLanguages',
+                           'hostBio', 'hostVideoRate', 'hostAudioRate', 'hostPhotoPath',
+                           'displayName', 'updatedAt'
+                         ]) ||
+                         // Action 4: Host earnings credit per received call
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['earnedCoins', 'totalEarnedCoins', 'totalCallsReceived', 'updatedAt']) &&
+                           (!('earnedCoins' in existing()) ? incoming().earnedCoins <= 5000 : (incoming().earnedCoins >= existing().earnedCoins && (incoming().earnedCoins - existing().earnedCoins) <= 5000))
+                         ) ||
+                         // Action 5: KYC verification submission
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'kycStatus', 'kycFullName', 'kycPanNumber', 'kycAadhaarLast4',
+                           'kycUpiId', 'kycDocPath', 'updatedAt'
+                         ]) ||
+                         // Action 6: Earnings withdrawal deduction
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['earnedCoins', 'updatedAt']) &&
+                           ('earnedCoins' in existing()) &&
+                           incoming().earnedCoins < existing().earnedCoins &&
+                           incoming().earnedCoins >= 0
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /call_history/{callId} {
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(callId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(callId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'profileId', 'profileName', 'callType', 'status', 'durationSeconds', 'coinsSpent', 'ratePerMinute', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'profileId', 'profileName', 'callType', 'status', 'direction', 'durationSeconds', 'coinsSpent', 'coinsEarned', 'ratePerMinute', 'createdAt']) &&
+                         isValidCallRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(callId) && request.auth.uid == userId;
+      }
+
+      match /coin_transactions/{txId} {
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(txId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(txId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'packTitle', 'amountInr', 'coinsDelta', 'txType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'packTitle', 'amountInr', 'coinsDelta', 'txType', 'createdAt']) &&
+                         isValidCoinTransaction(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(txId) && request.auth.uid == userId;
+      }
+
+      match /withdrawals/{withdrawalId} {
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(withdrawalId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(withdrawalId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'coinsWithdrawn', 'amountInr', 'upiId', 'accountHolderName', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'coinsWithdrawn', 'amountInr', 'upiId', 'accountHolderName', 'status', 'createdAt']) &&
+                         isValidWithdrawal(incoming());
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

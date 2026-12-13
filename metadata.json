@@ -1,0 +1,6 @@
+{
+  "name": "VaaniTalk",
+  "description": "Mobile-registered coin-based video and audio calling app with profiles, online/offline status, camera/mic/speaker controls, coin wallet, recharge packs, and call history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,88 @@
+name: Build and Publish Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-debug-apk:
+    name: Build & Release Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Locate Debug APK
+        id: apk
+        run: |
+          APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "Debug APK not found!"
+            exit 1
+          fi
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          cp "$APK_PATH" VaaniTalk-debug.apk
+          echo "release_apk=VaaniTalk-debug.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VaaniTalk-debug-apk
+          path: ${{ steps.apk.outputs.release_apk }}
+          retention-days: 30
+
+      - name: Determine Release Tag
+        id: release_meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "title=VaaniTalk ${GITHUB_REF_NAME} (Debug APK)" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=debug-v1.0-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "title=VaaniTalk Debug Build #${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish Debug APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: ${{ steps.release_meta.outputs.title }}
+          body: |
+            Automated Debug APK build for **VaaniTalk** (`${{ github.sha }}`).
+
+            ### Download & Install
+            Download `VaaniTalk-debug.apk` from the Assets section below and install it on your Android device.
+          files: ${{ steps.apk.outputs.release_apk }}
+          draft: false
+          prerelease: true
+          make_latest: true
